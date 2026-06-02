@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Согласование ТЗ</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="//api.bitrix24.com/api/v1/"></script>
+</head>
+<body class="bg-slate-50 p-4 md:p-8 font-sans min-h-screen text-slate-800">
+
+    <div id="app" class="max-w-5xl mx-auto hidden space-y-6">
+        
+        <div class="flex justify-between items-start bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+            <div>
+                <h1 class="text-2xl font-bold text-slate-900">Согласование документа</h1>
+                <p class="text-slate-500 text-sm mt-1">
+                    Сделка ID: <span id="deal-id-display" class="font-semibold text-indigo-600"></span> 
+                    <span id="deal-type-display" class="ml-2 px-2 py-0.5 bg-slate-100 text-slate-600 border border-slate-200 rounded text-xs font-medium">Определение маршрута...</span>
+                    <span id="demo-badge" class="hidden ml-2 px-2 py-0.5 bg-purple-100 text-purple-700 rounded text-xs font-bold">DEMO MODE</span>
+                </p>
+            </div>
+            <div id="global-status" class="px-5 py-2 rounded-lg font-bold text-sm tracking-wide">
+                Загрузка...
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div class="lg:col-span-1 space-y-6">
+                
+                <div id="initiator-panel" class="bg-white p-6 rounded-xl shadow-sm border border-indigo-100 hidden">
+                    <h2 class="text-lg font-semibold text-indigo-900 mb-4">Новая итерация</h2>
+                    
+                    <div class="space-y-4">
+                        <div id="file-upload-block" class="border-2 border-dashed border-slate-300 rounded-lg p-4 text-center bg-slate-50 hover:bg-slate-100 transition cursor-pointer" onclick="appLogic.attachFile()">
+                            <div id="file-upload-placeholder" class="space-y-2">
+                                <svg class="mx-auto h-8 w-8 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                                <span class="block text-sm font-medium text-indigo-600">Выбрать файл ТЗ</span>
+                                <span class="block text-xs text-slate-400">С Диска Битрикс24</span>
+                            </div>
+                            <div id="file-upload-success" class="hidden space-y-1">
+                                <span class="block text-sm font-bold text-emerald-600 truncate" id="attached-file-name">file.pdf</span>
+                                <span class="block text-xs text-slate-500 underline">Заменить файл</span>
+                            </div>
+                        </div>
+
+                        <div id="fallback-link-input" class="hidden space-y-3 bg-red-50 p-4 rounded-lg border border-red-100">
+                            <p class="text-xs text-red-600 font-medium">Нативное окно заблокировано настройками портала. Укажите ссылку на файл вручную:</p>
+                            <div>
+                                <input type="text" id="manual-doc-name" placeholder="Название документа (напр. ТЗ_v2)" class="w-full border border-slate-300 rounded p-2 text-sm outline-none focus:border-indigo-500 mb-2">
+                                <input type="text" id="manual-doc-link" placeholder="Вставьте прямую ссылку на файл" class="w-full border border-slate-300 rounded p-2 text-sm outline-none focus:border-indigo-500">
+                            </div>
+                        </div>
+
+                        <button onclick="appLogic.startApproval()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2.5 px-4 rounded-lg shadow-sm transition duration-150">
+                            Отправить на согласование
+                        </button>
+                    </div>
+                </div>
+
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                    <h2 class="text-lg font-semibold text-slate-800 mb-4 flex items-center">
+                        <svg class="w-5 h-5 mr-2 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        История версий файлов
+                    </h2>
+                    <div id="versions-list" class="space-y-4"></div>
+                </div>
+
+            </div>
+
+            <div class="lg:col-span-2">
+                <div class="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+                    <div class="p-6 border-b border-slate-100 bg-slate-50/50 flex justify-between items-center">
+                        <h2 class="text-lg font-semibold text-slate-800">Лист согласования <span id="current-iteration-badge" class="ml-2 text-sm font-normal text-slate-500"></span></h2>
+                    </div>
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-white border-b border-slate-100">
+                                <th class="p-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Роль / Сотрудник</th>
+                                <th class="p-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Статус</th>
+                                <th class="p-4 text-xs font-semibold text-slate-500 uppercase tracking-wider w-1/3">Комментарий</th>
+                                <th class="p-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Действие</th>
+                            </tr>
+                        </thead>
+                        <tbody id="approvers-list" class="divide-y divide-slate-100 bg-white"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="reject-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center hidden z-50">
+        <div class="bg-white rounded-xl w-full max-w-lg p-6 shadow-2xl">
+            <h3 class="text-xl font-bold text-slate-900 mb-2">Отклонение документа</h3>
+            <p class="text-sm text-slate-500 mb-4">Укажите замечания. Инициатор получит уведомление и вернет ТЗ на доработку.</p>
+            <textarea id="reject-comment" rows="4" class="w-full border border-slate-300 rounded-lg p-3 text-sm focus:ring-2 focus:ring-red-500 outline-none mb-5" placeholder="Например: В пункте 4 не описаны серверные мощности..."></textarea>
+            <div class="flex justify-end gap-3">
+                <button onclick="appLogic.closeRejectModal()" class="px-5 py-2.5 text-slate-600 font-medium hover:bg-slate-100 rounded-lg">Отмена</button>
+                <button onclick="appLogic.submitReject()" class="px-5 py-2.5 bg-red-600 hover:bg-red-700 text-white font-medium rounded-lg shadow-sm">Вернуть на доработку</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- КОНФИГУРАЦИЯ ---
+        const STATE_FIELD = 'UF_CRM_APPROVAL_JSON'; 
+        const DEAL_TYPE_FIELD = 'UF_CRM_1761653755490'; 
+
+        const ROUTE_MAP = {
+            '33': { // 33 = Текущее развитие
+                name: "Текущее развитие",
+                approvers: [
+                    { id: 14, role: 'PO (Фёдорова Наталья)', vote: 'pending', comment: '' },
+                    { id: 25, role: 'ИБ (Константин Курдюмов)', vote: 'pending', comment: '' },
+                    { id: 42, role: 'Юрист (Евгения Роскоп)', vote: 'pending', comment: '' }
+                ]
+            },
+            '34': { // 34 = Техническая поддержка
+                name: "Техническая поддержка",
+                approvers: [
+                    { id: 10, role: 'РО (Георгий Пашнин)', vote: 'pending', comment: '' },
+                    { id: 25, role: 'ИБ (Константин Курдюмов)', vote: 'pending', comment: '' },
+                    { id: 42, role: 'Юрист (Евгения Роскоп)', vote: 'pending', comment: '' }
+                ]
+            },
+            'DEFAULT': { 
+                name: "Универсальный маршрут",
+                approvers: [
+                    { id: 10, role: 'РО (Георгий Пашнин)', vote: 'pending', comment: '' },
+                    { id: 42, role: 'Юрист (Евгения Роскоп)', vote: 'pending', comment: '' }
+                ]
+            }
+        };
+        // --------------------
+        
+        const appLogic = {
+            dealId: null,
+            dealData: null,
+            currentUser: null,
+            state: null,
+            isDemo: false,
+            currentFile: null, 
+            isFallbackMode: false, // Флаг режима ручного ввода ссылки
+
+            async init() {
+                BX24.init(async () => {
+                    const placementInfo = BX24.placement.info();
+                    if (!placementInfo || !placementInfo.options || !placementInfo.options.ID) {
+                        this.isDemo = true;
+                        this.dealId = 932; 
+                        document.getElementById('demo-badge').classList.remove('hidden');
+                    } else {
+                        this.dealId = placementInfo.options.ID;
+                    }
+                    
+                    this.currentUser = await this.bxCall('profile', {});
+                    await this.loadDealDataAndState();
+                    
+                    document.getElementById('deal-id-display').innerText = this.dealId;
+                    document.getElementById('app').classList.remove('hidden');
+                    this.render();
+                });
+            },
+
+            bxCall(method, params) {
+                return new Promise((resolve, reject) => {
+                    if (this.isDemo) {
+                        if (method === 'profile') resolve({ ID: 10, NAME: 'Тестовый Пользователь' });
+                        if (method === 'crm.deal.get') resolve({ 
+                            TITLE: 'Сделка Тест', 
+                            [DEAL_TYPE_FIELD]: 'DEFAULT', 
+                            [STATE_FIELD]: localStorage.getItem('b24_approval_state_v4') 
+                        });
+                        if (method === 'crm.deal.update') {
+                            localStorage.setItem('b24_approval_state_v4', params.fields[STATE_FIELD]);
+                            resolve(true);
+                        }
+                        if (method === 'im.notify.system.add') resolve(true);
+                        return;
+                    }
+                    BX24.callMethod(method, params, (res) => {
+                        if (res.error()) reject(res.error());
+                        else resolve(res.data());
+                    });
+                });
+            },
+
+            getDealUrl() {
+                const domain = this.isDemo ? 'portal.bitrix24.ru' : BX24.getDomain();
+                return `https://${domain}/crm/deal/details/${this.dealId}/`;
+            },
+
+            async loadDealDataAndState() {
+                try {
+                    this.dealData = await this.bxCall('crm.deal.get', { id: this.dealId });
+                    
+                    const typeId = this.dealData[DEAL_TYPE_FIELD];
+                    const routeConfig = ROUTE_MAP[typeId] || ROUTE_MAP['DEFAULT'];
+                    
+                    document.getElementById('deal-type-display').innerText = `Маршрут: ${routeConfig.name}`;
+
+                    if (this.dealData && this.dealData[STATE_FIELD]) {
+                        this.state = JSON.parse(this.dealData[STATE_FIELD]);
+                        if (!this.state.approvers || this.state.approvers.length === 0) {
+                            this.state.approvers = JSON.parse(JSON.stringify(routeConfig.approvers));
+                        }
+                    } else {
+                        this.state = {
+                            iteration: 0,
+                            status: 'draft', 
+                            initiatorId: null,
+                            versions: [], 
+                            approvers: JSON.parse(JSON.stringify(routeConfig.approvers))
+                        };
+                    }
+                } catch (e) {
+                    console.error("Ошибка загрузки данных сделки:", e);
+                }
+            },
+
+            async saveState() {
+                await this.bxCall('crm.deal.update', {
+                    id: this.dealId,
+                    fields: { [STATE_FIELD]: JSON.stringify(this.state) }
+                });
+            },
+
+            async sendNotification(userId, message) {
+                await this.bxCall('im.notify.system.add', {
+                    USER_ID: userId,
+                    MESSAGE: message
+                });
+            },
+
+            attachFile() {
+                if (this.isDemo) {
+                    this.currentFile = { name: "ТЗ_Геомета_v2.docx", url: "#" };
+                    this.updateFileUI();
+                    return;
+                }
+
+                try {
+                    // Защита от системных сбоев выбора файла Битрикса
+                    BX24.selectFile((name, link) => {
+                        this.currentFile = { name: name, url: link };
+                        this.updateFileUI();
+                    });
+                } catch (err) {
+                    console.error("Ошибка BX24.selectFile, активируем фоллбэк:", err);
+                    this.enableFallbackMode();
+                }
+            },
+
+            enableFallbackMode() {
+                this.isFallbackMode = true;
+                document.getElementById('file-upload-block').classList.add('hidden');
+                document.getElementById('fallback-link-input').classList.remove('hidden');
+            },
+
+            updateFileUI() {
+                document.getElementById('file-upload-placeholder').classList.add('hidden');
+                document.getElementById('file-upload-success').classList.remove('hidden');
+                document.getElementById('attached-file-name').innerText = this.currentFile.name;
+            },
+
+            async startApproval() {
+                // Обработка логики в зависимости от режима (нативный файл или ручная ссылка)
+                let finalFileName = '';
+                let finalFileLink = '';
+
+                if (this.isFallbackMode) {
+                    finalFileName = document.getElementById('manual-doc-name').value.trim();
+                    finalFileLink = document.getElementById('manual-doc-link').value.trim();
+                    if (!finalFileName || !finalFileLink) {
+                        alert("Заполните название документа и вставьте ссылку!");
+                        return;
+                    }
+                } else {
+                    if (!this.currentFile) {
+                        alert("Прикрепите файл документа!");
+                        return;
+                    }
+                    finalFileName = this.currentFile.name;
+                    finalFileLink = this.currentFile.url;
+                }
+
+                if (this.state.status === 'draft') {
+                    this.state.initiatorId = this.currentUser.ID;
+                    this.state.iteration = 1;
+                } else {
+                    this.state.iteration += 1;
+                }
+
+                this.state.versions.unshift({
+                    iteration: this.state.iteration,
+                    name: finalFileName,
+                    link: finalFileLink,
+                    date: new Date().toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+                });
+
+                this.state.status = 'in_progress';
+                const dealUrl = this.getDealUrl();
+
+                for (let app of this.state.approvers) {
+                    if (app.vote === 'rejected' || app.vote === 'pending') {
+                        app.vote = 'pending';
+                        app.comment = '';
+                        const msg = `🔔 Вам направлен файл [b]${finalFileName}[/b] на согласование.\n[url=${dealUrl}]Перейти к сделке №${this.dealId}[/url]`;
+                        await this.sendNotification(app.id, msg);
+                    }
+                }
+
+                // Сброс UI загрузки
+                this.currentFile = null;
+                if (!this.isFallbackMode) {
+                    document.getElementById('file-upload-placeholder').classList.remove('hidden');
+                    document.getElementById('file-upload-success').classList.add('hidden');
+                } else {
+                    document.getElementById('manual-doc-name').value = '';
+                    document.getElementById('manual-doc-link').value = '';
+                }
+
+                await this.saveState();
+                this.render();
+            },
+
+            async approve(approverId) {
+                const approver = this.state.approvers.find(a => a.id === approverId);
+                if (approver) {
+                    approver.vote = 'approved';
+                    approver.comment = '';
+                    await this.checkOverallStatus();
+                }
+            },
+
+            openRejectModal(approverId) {
+                document.getElementById('reject-comment').value = '';
+                document.getElementById('reject-modal').dataset.approverId = approverId;
+                document.getElementById('reject-modal').classList.remove('hidden');
+            },
+
+            closeRejectModal() {
+                document.getElementById('reject-modal').classList.add('hidden');
+            },
+
+            async submitReject() {
+                const comment = document.getElementById('reject-comment').value.trim();
+                if (!comment) {
+                    alert("Укажите комментарий для возврата на доработку!");
+                    return;
+                }
+
+                const approverId = parseInt(document.getElementById('reject-modal').dataset.approverId);
+                const approver = this.state.approvers.find(a => a.id === approverId);
+                
+                if (approver) {
+                    approver.vote = 'rejected';
+                    approver.comment = comment;
+                    this.state.status = 'rejected'; 
+                    
+                    this.closeRejectModal();
+                    await this.saveState();
+                    
+                    const dealUrl = this.getDealUrl();
+                    const msg = `❌ [b]ОТКАЗ[/b] по ТЗ.\nСделка: [url=${dealUrl}]№${this.dealId}[/url].\nОтклонил: ${approver.role}\nПричина: ${comment}`;
+                    await this.sendNotification(this.state.initiatorId, msg);
+                    
+                    this.render();
+                }
+            },
+
+            async checkOverallStatus() {
+                const allApproved = this.state.approvers.every(a => a.vote === 'approved');
+                if (allApproved) {
+                    this.state.status = 'approved';
+                    const dealUrl = this.getDealUrl();
+                    const msg = `🎉 [b]УСПЕХ![/b] ТЗ полностью согласовано.\nСделка: [url=${dealUrl}]№${this.dealId}[/url].`;
+                    await this.sendNotification(this.state.initiatorId, msg);
+                }
+                await this.saveState();
+                this.render();
+            },
+
+            render() {
+                const statusEl = document.getElementById('global-status');
+                const statusConfig = {
+                    'draft': { text: 'Черновик', class: 'bg-slate-100 text-slate-700 border border-slate-200' },
+                    'in_progress': { text: 'На согласовании', class: 'bg-blue-50 text-blue-700 border border-blue-200' },
+                    'rejected': { text: 'Требует правок', class: 'bg-red-50 text-red-700 border border-red-200' },
+                    'approved': { text: 'Утверждено', class: 'bg-emerald-50 text-emerald-700 border border-emerald-200' }
+                };
+                statusEl.className = `px-4 py-1.5 rounded-md font-bold text-sm ${statusConfig[this.state.status].class}`;
+                statusEl.innerText = statusConfig[this.state.status].text;
+
+                document.getElementById('current-iteration-badge').innerText = this.state.iteration > 0 ? `(Итерация ${this.state.iteration})` : '';
+
+                const panel = document.getElementById('initiator-panel');
+                if (this.state.status === 'draft' || this.state.status === 'rejected') {
+                    panel.classList.remove('hidden');
+                } else {
+                    panel.classList.add('hidden');
+                }
+
+                const versionsList = document.getElementById('versions-list');
+                versionsList.innerHTML = '';
+                if (this.state.versions.length === 0) {
+                    versionsList.innerHTML = '<p class="text-sm text-slate-400 italic text-center py-4">Файлы еще не прикреплялись</p>';
+                } else {
+                    this.state.versions.forEach((v, index) => {
+                        const isLatest = index === 0;
+                        versionsList.innerHTML += `
+                            <div class="p-3 rounded-lg border ${isLatest ? 'bg-indigo-50/50 border-indigo-100' : 'bg-slate-50 border-slate-100'}">
+                                <div class="flex justify-between items-start">
+                                    <div class="truncate mr-2">
+                                        <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-white text-[10px] font-bold text-slate-600 mr-1.5 shadow-sm border border-slate-200">v${v.iteration}</span>
+                                        <a href="${v.link}" target="_blank" class="text-xs font-medium ${isLatest ? 'text-indigo-600 hover:text-indigo-800' : 'text-slate-600 hover:text-slate-800'} underline truncate">${v.name}</a>
+                                    </div>
+                                    <span class="text-[10px] text-slate-400 whitespace-nowrap mt-0.5">${v.date}</span>
+                                </div>
+                            </div>
+                        `;
+                    });
+                }
+
+                const tbody = document.getElementById('approvers-list');
+                tbody.innerHTML = '';
+
+                this.state.approvers.forEach(app => {
+                    const tr = document.createElement('tr');
+                    
+                    let badge = '';
+                    if (app.vote === 'pending') badge = '<span class="px-2.5 py-1 text-xs font-semibold bg-amber-100 text-amber-800 rounded-md whitespace-nowrap">Ожидает</span>';
+                    if (app.vote === 'approved') badge = '<span class="px-2.5 py-1 text-xs font-semibold bg-emerald-100 text-emerald-800 rounded-md whitespace-nowrap">Согласовано</span>';
+                    if (app.vote === 'rejected') badge = '<span class="px-2.5 py-1 text-xs font-semibold bg-red-100 text-red-800 rounded-md whitespace-nowrap">Отказ</span>';
+
+                    let actions = '<span class="text-slate-300 text-sm">—</span>';
+                    const canVote = this.isDemo ? true : (this.currentUser && this.currentUser.ID == app.id);
+
+                    if (app.vote === 'pending' && this.state.status === 'in_progress' && canVote) {
+                        actions = `
+                            <div class="flex gap-2">
+                                <button onclick="appLogic.approve(${app.id})" class="text-emerald-700 bg-emerald-100 hover:bg-emerald-200 px-4 py-1.5 text-xs font-bold rounded shadow-sm transition">ДА</button>
+                                <button onclick="appLogic.openRejectModal(${app.id})" class="text-red-700 bg-red-100 hover:bg-red-200 px-4 py-1.5 text-xs font-bold rounded shadow-sm transition">НЕТ</button>
+                            </div>
+                        `;
+                    }
+
+                    tr.innerHTML = `
+                        <td class="p-4 text-sm text-slate-800 font-medium">${app.role}</td>
+                        <td class="p-4">${badge}</td>
+                        <td class="p-4 text-sm text-slate-600">
+                            ${app.comment ? `<div class="bg-white p-2.5 rounded border border-slate-200 text-xs shadow-sm">${app.comment}</div>` : '<span class="text-slate-300">-</span>'}
+                        </td>
+                        <td class="p-4">${actions}</td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            }
+        };
+
+        document.addEventListener('DOMContentLoaded', () => {
+            appLogic.init();
+        });
+    </script>
+</body>
+</html>
